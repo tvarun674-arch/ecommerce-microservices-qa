@@ -1,0 +1,37 @@
+name: Commerce integration
+on: [push, workflow_dispatch]
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      RABBIT_USER: qa
+      RABBIT_PASSWORD: qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: docker compose up -d --wait postgres rabbit payment
+      - run: mvn -B package
+      - run: |
+          java -jar target/commerce-1.0.jar > server.log 2>&1 &
+          for i in {1..60}; do curl -fsS http://localhost:8080/health && exit 0; sleep 1; done
+          cat server.log
+          exit 1
+      - run: npx --yes newman@6 run postman/Commerce.json -r cli,junit --reporter-junit-export newman.xml
+      - if: always()
+        run: docker compose logs > compose.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: commerce-regression
+          path: |
+            target/surefire-reports
+            newman.xml
+            server.log
+            compose.log

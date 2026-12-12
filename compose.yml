@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: commerce
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: qa
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d commerce"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  rabbit:
+    image: rabbitmq:3.13
+    environment:
+      RABBITMQ_DEFAULT_USER: qa
+      RABBITMQ_DEFAULT_PASS: qa
+    ports: ["5672:5672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  payment:
+    image: wiremock/wiremock:3.12.1
+    ports: ["9090:8080"]
+    volumes: ["./wiremock:/home/wiremock:ro"]
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/commerce
+      RABBIT_HOST: rabbit
+      RABBIT_USER: qa
+      RABBIT_PASSWORD: qa
+      PAYMENT_URL: http://payment:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbit:
+        condition: service_healthy
+      payment:
+        condition: service_started
